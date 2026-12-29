@@ -1,0 +1,48 @@
+name: Deploy portfolio to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'portfolio-v2/**'
+      - '.github/workflows/cloudflare-portfolio.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-shadab-portfolio
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout portfolio
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check deployment configuration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PORTFOLIO_CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo '::error::Add PORTFOLIO_CLOUDFLARE_API_TOKEN in repository Actions secrets first.'
+            exit 1
+          fi
+          test -f portfolio-v2/index.html
+          test -f portfolio-v2/property.html
+          test -f portfolio-v2/retail.html
+      - name: Prepare public website files
+        run: |
+          mkdir -p "$RUNNER_TEMP/portfolio-dist"
+          rsync -a --exclude=README.md portfolio-v2/ "$RUNNER_TEMP/portfolio-dist/"
+      - name: Deploy to existing Cloudflare Pages project
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.PORTFOLIO_CLOUDFLARE_API_TOKEN }}
+          accountId: 8aa733b35b8e9d94a5c2d8f42c7de5d3
+          command: pages deploy ${{ runner.temp }}/portfolio-dist --project-name=shadab-ali --branch=main
